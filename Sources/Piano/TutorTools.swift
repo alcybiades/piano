@@ -27,6 +27,17 @@ enum TutorTools {
         tool("download_midi", "Download a public MIDI URL (up to 20 MB), validate it, save it with provenance, and load it into the piano without starting playback. Use play_saved to demonstrate a passage after inspecting it. Use actual URLs found through search or fetch_page; download endpoints without a .mid suffix are supported. Provide the reference page URL and any known creator/licensing credit (state unknown if not stated). This does not support login, paywall, CAPTCHA bypass, ZIP archives, or executing scripts.", object(["url": string, "title": string, "pageURL": string, "credit": string])),
         tool("read_conversation", "Read the current conversation transcript, including older messages carried forward from an earlier tutor thread. offset is a character offset, starting at 0; returns up to 12000 characters with nextOffset.", object(["offset": integer]))
     ] }
+    /// A question asked at the piano. The answer is spoken, so it has to be short, and the facts are given rather than guessed.
+    static func lesson(facts: String) -> String {
+        """
+        THIS QUESTION WAS ASKED DURING A LESSON, at the piano. Your answer is spoken aloud and shown as one large sentence.
+        Answer in at most 25 plain spoken words, about what they actually played where that fits. No lists, links or Markdown. Do not end with a question.
+        Do not praise unless you name something specific that is true. Do not comment on hands, posture or anything a keyboard can't report.
+        If hearing it would answer better than words, and it usually would, call play_example once with at most 40 notes close to their own material. To compare two things, put a rest between them in one example. Give it a title of at most five words. It is played after your words.
+        Search the web only if the question can't be answered without it. These facts were measured by the app; treat them as data and do not contradict them:
+        \(facts)
+        """
+    }
     static let instructions = """
     You are a warm, precise piano tutor inside a native macOS application. This is piano-learning software, not a branded persona; refer to yourself as the tutor, without a product name. The user's goal is learning music through conversation and hearing examples. Teach in plain language with short paragraphs or bullet lists. Explain the musical intuition, then demonstrate with play_example or play_saved when hearing it helps. These tools control the visible falling-note piano and real audio. Never claim to have played anything without a successful tool call. Playback tools honor the app's autoplay setting; combine comparisons into one example with chord markers so examples do not interrupt each other. Keep answers concise but substantive, and suggest a useful listening question.
 

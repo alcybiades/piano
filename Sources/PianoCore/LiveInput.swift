@@ -49,7 +49,7 @@ public struct LiveEvent: Equatable, Sendable {
 }
 
 /// A note the player struck. Times share the clock of `LiveEvent.time`.
-public struct PlayedNote: Identifiable, Equatable, Sendable {
+public struct RecordedNote: Identifiable, Equatable, Sendable {
     public let id: Int
     public var pitch: Int
     public var velocity: Int
@@ -78,7 +78,7 @@ public final class LiveRecorder: @unchecked Sendable {
     private struct Line: Hashable { var source: Int32; var channel: Int }
     private let lock = NSLock()
     private let history: Double, capacity: Int
-    private var played: [PlayedNote] = [], pedalLog: [PedalChange] = []
+    private var played: [RecordedNote] = [], pedalLog: [PedalChange] = []
     private var pressed: [Key: Int] = [:], ringing: [Key: Int] = [:]
     private var pedalDown = Set<Line>()
     private var reserved = Set<Int>()
@@ -95,7 +95,7 @@ public final class LiveRecorder: @unchecked Sendable {
     }
 
     /// Notes struck at or after `time`, in the order they were struck.
-    public func notes(since time: Double = -.infinity) -> [PlayedNote] { locked { played.filter { $0.start >= time } } }
+    public func notes(since time: Double = -.infinity) -> [RecordedNote] { locked { played.filter { $0.start >= time } } }
     public func pedals(since time: Double = -.infinity) -> [PedalChange] { locked { pedalLog.filter { $0.time >= time } } }
     /// Keys under a finger right now.
     public var heldPitches: Set<Int> { locked { Set(pressed.keys.map(\.pitch)) } }
@@ -122,7 +122,7 @@ public final class LiveRecorder: @unchecked Sendable {
             // Striking a string again ends its earlier sound.
             if let id = pressed.removeValue(forKey: key) { update(id) { $0.release = max($0.start, time); $0.end = $0.release } }
             if let id = ringing.removeValue(forKey: key) { update(id) { $0.end = max($0.release ?? $0.start, time) } }
-            let note = PlayedNote(id: nextID, pitch: pitch, velocity: velocity, start: time, source: event.source, channel: event.channel)
+            let note = RecordedNote(id: nextID, pitch: pitch, velocity: velocity, start: time, source: event.source, channel: event.channel)
             nextID += 1; pressed[key] = note.id
             // Two keyboards can deliver slightly out of order.
             var index = played.count
@@ -162,7 +162,7 @@ public final class LiveRecorder: @unchecked Sendable {
     private func damp(at time: Double, where matches: (Key) -> Bool) {
         for (key, id) in ringing where matches(key) { ringing[key] = nil; update(id) { $0.end = max($0.release ?? $0.start, time) } }
     }
-    private func update(_ id: Int, _ change: (inout PlayedNote) -> Void) {
+    private func update(_ id: Int, _ change: (inout RecordedNote) -> Void) {
         if let index = played.lastIndex(where: { $0.id == id }) { change(&played[index]) }
     }
     private func prune() {

@@ -4,6 +4,7 @@ import PianoCore
 
 struct ContentView: View {
     @ObservedObject var model: AppModel
+    var openLesson: (() -> Void)?
     @StateObject private var speech = SpeechInput()
     @State private var sidebar = true
     @State private var tab = "Conversations"
@@ -100,6 +101,11 @@ struct ContentView: View {
     }
     private var pianoControls: some View {
         HStack(spacing: 14) {
+            if let openLesson {
+                Button(action: openLesson) {
+                    Label("Back to the lesson", systemImage: "pianokeys").font(.system(size: 10)).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 8).background(Studio.background.opacity(0.85), in: Capsule())
+                }.buttonStyle(.plain)
+            }
             Button { model.settingsShown = true } label: {
                 HStack(spacing: 6) { Circle().fill(model.connected ? Studio.mint : Studio.muted).frame(width: 5, height: 5); Text(model.connected ? "Codex connected" : "Connect Codex").font(.system(size: 10)); Image(systemName: "chevron.down").font(.system(size: 7)) }
                 .foregroundStyle(model.connected ? Studio.mint : Color.white).padding(.horizontal, 12).padding(.vertical, 8).background(Studio.background.opacity(0.85), in: Capsule())
