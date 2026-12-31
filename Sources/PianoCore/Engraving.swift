@@ -171,7 +171,8 @@ public struct Engraving: Sendable {
             }
         }
         if let next = look.next, let p = placed.first(where: { $0.index == next }) {
-            let y = min(top, p.y - s * 3.4) - s * 0.9
+            let stemIsDown = p.note.length >= 1 && StaffPosition.line(p.note.pitch) >= middle
+            let y = min(top, p.y - s * (stemIsDown ? 0.8 : 3.4)) - s * 0.9
             var arrow = InkPath(); arrow.move(p.x, y); arrow.line(p.x - s * 0.5, y - s * 0.75); arrow.line(p.x + s * 0.5, y - s * 0.75); arrow.close(); page.fill(arrow, .pencil)
         }
         return placed.map(\.index)

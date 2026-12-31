@@ -125,7 +125,7 @@ struct LessonView: View {
                     .overlay(alignment: .leading) { if session.isHearingQuestion { Text(lesson.heardSoFar).font(.system(size: 15)).lineLimit(1).truncationMode(.head) } }
             }
             .padding(.horizontal, 17).frame(height: 40).frame(maxWidth: 520)
-            .overlay(Capsule().strokeBorder(session.isHearingQuestion || typing ? Paper.pencil : Paper.line, lineWidth: session.isHearingQuestion || typing ? 2 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 19, style: .circular).inset(by: 1).stroke(session.isHearingQuestion || typing ? Paper.pencil : Paper.line, lineWidth: session.isHearingQuestion || typing ? 2 : 1))
             HoldToTalk(isOn: session.isHearingQuestion, press: { typing = false; lesson.holdToAsk() }, release: { lesson.releaseAsk() })
             if !question.isEmpty { Button("Ask", action: ask).buttonStyle(ChoiceButton(main: true)) }
             Spacer(minLength: 20)
