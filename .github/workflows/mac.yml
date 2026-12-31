@@ -8,19 +8,25 @@ concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
+  test:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Test
-        run: bash scripts/test.sh
+      - run: bash scripts/test.sh
+  app:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
       - name: Build the app
         run: bash scripts/build-app.sh
       - name: Take a made-up student through a lesson
         run: |
-          (dist/Piano.app/Contents/MacOS/Piano --lesson-test "$PWD/lesson" & pid=$!; for i in $(seq 1 180); do sleep 1; kill -0 $pid 2>/dev/null || exit 0; done; kill $pid; echo "The lesson didn't finish"; exit 1)
-          cat lesson/result.json; grep -q '"passed" : true' lesson/result.json
+          dist/Piano.app/Contents/MacOS/Piano --lesson-test "$PWD/lesson" & pid=$!
+          for i in $(seq 1 150); do sleep 1; kill -0 $pid 2>/dev/null || break; done
+          kill $pid 2>/dev/null && echo "The lesson didn't finish"
+          cat lesson/result.json && grep -q '"passed" : true' lesson/result.json
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: lesson, path: lesson, if-no-files-found: ignore, retention-days: 7 }
