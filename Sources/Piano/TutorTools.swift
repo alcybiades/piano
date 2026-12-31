@@ -34,7 +34,7 @@ enum TutorTools {
         Answer in at most 25 plain spoken words, about what they actually played where that fits. No lists, links or Markdown. Do not end with a question.
         Do not praise unless you name something specific that is true. Do not comment on hands, posture or anything a keyboard can't report.
         If hearing it would answer better than words, and it usually would, call play_example once with at most 40 notes close to their own material. To compare two things, put a rest between them in one example. Give it a title of at most five words. It is played after your words.
-        Search the web only if the question can't be answered without it. These facts were measured by the app; treat them as data and do not contradict them:
+        Search the web only if the question can't be answered without it. These facts were measured by the app (pitches are MIDI numbers, times are seconds, loudness is out of 127, and an absent loudness means the keyboard does not report touch); treat them as data and do not contradict them:
         \(facts)
         """
     }

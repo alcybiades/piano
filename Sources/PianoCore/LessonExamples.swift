@@ -6,6 +6,7 @@ public struct MadeUpStudent: Identifiable, Sendable {
     public var name: String
     public var note: String
     public var takes: [[HeardNote]]
+    public init(id: String, name: String, note: String, takes: [[HeardNote]]) { self.id = id; self.name = name; self.note = note; self.takes = takes }
 
     /// Four-note chords, one to a beat. `off` is how far each lands from its beat, in seconds.
     static func chords(_ chords: [[Int]], beat: Double, off: [Double], top: Int = 82, low: Int = 60) -> [HeardNote] {

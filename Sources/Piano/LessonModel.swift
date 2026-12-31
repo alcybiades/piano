@@ -32,7 +32,7 @@ final class LessonModel: ObservableObject, @preconcurrency LessonOutput {
         session.onChange = { [weak self] in self?.objectWillChange.send(); self?.wake() }
         app.lessonAnswer = { [weak self] answer in self?.answered(answer) }
     }
-    static var now: Double { ProcessInfo.processInfo.systemUptime }
+    nonisolated static var now: Double { ProcessInfo.processInfo.systemUptime }
     var isMoving: Bool { session.isListening || session.performance != nil }
 
     func start() {
