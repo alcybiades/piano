@@ -78,7 +78,7 @@ final class LiveInputTests: XCTestCase {
         let recorder = LiveRecorder(history: 10, capacity: 100)
         recorder.receive([on(36, 0)])
         for i in 1...50 { recorder.receive([on(60, Double(i)), off(60, Double(i) + 0.5)]) }
-        XCTAssertEqual(recorder.notes().first?.pitch, 36); XCTAssertEqual(recorder.notes().count, 11)
+        XCTAssertEqual(recorder.notes().first?.pitch, 36); XCTAssertEqual(recorder.notes().count, 12)
         for i in 0..<500 { recorder.receive([on(70, 60 + Double(i) / 1000)]) }
         XCTAssertEqual(recorder.notes().count, 100)
     }

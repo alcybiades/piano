@@ -47,7 +47,8 @@ public enum LessonPage {
                 else if let slot = match.tuneNote, reading.take.notes.indices.contains(match.played) { wrong.append((slot, reading.take.notes[match.played].pitch)) }
             }
         }
-        var look = Engraving.Look(note: { sounding.contains($0) ? .pencil : played.contains($0) ? .ink : .soft })
+        let reached = played
+        var look = Engraving.Look(note: { sounding.contains($0) ? .pencil : reached.contains($0) ? .ink : .soft })
         look.wrong = wrong; look.next = lesson.nextTuneNote
         var target: Int?
         if !lesson.isListening, let said = lesson.reply?.said ?? lesson.reply?.hunch, said.severity >= 0.4 {

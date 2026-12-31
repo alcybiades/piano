@@ -52,7 +52,7 @@ public enum Questions {
         }
         if !isAboutThem(q), bar != nil || q.has(#"how (does|should|do)|go(es)?\b|play|show|hear|sound"#), !q.has("why|what (chord|note|key)|difference") {
             let from = bar ?? 1, to = min(last, bar.map { $0 + (here == bar ? 1 : 0) } ?? 8)
-            return Answer(say: bar.map { "Bar \($0)\(isSlow ? ", slowly" : "")." } ?? "It goes like this.", demonstration: play(bar.map { "Bar \($0)" } ?? "How it goes", from...to, .both, isSlow ? 1.6 : 1))
+            return Answer(say: bar.map { "Bar \($0) goes like this\(isSlow ? ", slowly" : "")." } ?? "It goes like this.", demonstration: play(bar.map { "Bar \($0)" } ?? "How it goes", from...to, .both, isSlow ? 1.6 : 1))
         }
         return nil
     }

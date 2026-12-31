@@ -163,7 +163,7 @@ final class TeacherTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(played, 20)
-        XCTAssertTrue(accompanist.afterwards(player.play(pop + pop + pop, beat: 0.7)).say.hasPrefix("Three times round. You drifted from 91 to 86"))
+        XCTAssertTrue(accompanist.afterwards(player.play(pop + pop + pop, beat: 0.7)).say.hasPrefix("Three times round. You slowed down from 91 to 86 beats a minute"))
         XCTAssertNil(Accompanist(over: Reading(player.play(SimulatedPlayer.sixNotes))))
     }
 

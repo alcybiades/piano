@@ -93,6 +93,6 @@ public struct Accompanist: Sendable {
         let reading = Reading(take), from = Int((60 / startingBeat).rounded()), to = Int((60 / secondsPerBeat).rounded())
         let rounds = Int((Double(reading.events.count) / Double(loop ?? max(1, reading.events.count))).rounded())
         guard rounds > 0 else { return Reply(say: "I lost you there. Start from the first chord and I’ll find you.", reading: reading) }
-        return Reply(say: "\(Wording.times(rounds).capitalizedFirst) round. " + (abs(to - from) > 4 ? "You drifted from \(from) to \(to), and I came with you." : "You held \(to) all the way, so I could play freely."), reading: reading)
+        return Reply(say: "\(Wording.times(rounds).capitalizedFirst) round. " + (abs(to - from) > 4 ? "You \(to > from ? "sped up" : "slowed down") from \(from) to \(to) beats a minute, and I came with you." : "You held the beat all the way, so I could play freely."), reading: reading)
     }
 }
