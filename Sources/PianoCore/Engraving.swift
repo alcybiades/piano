@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 public struct EngravedNote: Equatable, Sendable {
     public var pitch: Int, beat: Double, length: Double, bar: Int

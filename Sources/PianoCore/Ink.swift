@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// The lesson page is drawn as a list of marks, so the same page can go to the screen, to a test, or to an SVG file.
 public enum InkColor: String, Sendable { case ink, pencil, soft, line }
