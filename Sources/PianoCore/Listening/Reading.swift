@@ -33,7 +33,7 @@ public struct Finding: Codable, Equatable, Identifiable, Sendable {
     /// Unique within its reading.
     public internal(set) var id = 0
     public var kind: Kind
-    /// Index into `Reading.events`. In chords that go round, the position within the round.
+    /// Index into `Reading.events`. For a habit in chords that go round, the first event it applies to.
     public var event: Int?
     /// Index into `Tune.melody`, and its bar counted from 0.
     public var tuneNote: Int?
@@ -55,8 +55,8 @@ public struct Finding: Codable, Equatable, Identifiable, Sendable {
     public var quiet: String?
     /// Seconds late (positive) or early, for timing findings.
     var error: Double?
-    /// It came back every time round, so there's no need to hear it again before speaking.
-    var isHabit = false
+    /// It came back every time round, at this position in the round, so there's no need to hear it again before speaking.
+    var habit: Int?
     var correction = Correction.none
 }
 
@@ -65,10 +65,9 @@ enum Correction: Codable, Equatable, Sendable {
     struct Move: Codable, Equatable, Sendable { var event: Int; var by: Double; var andAfter: Bool }
     case none
     case move([Move])
-    case retime(events: [Int], to: [Double])
+    case retime(to: [Double])
     case liftTop
     case together(event: Int)
-    case repitch(event: Int, to: Int)
     /// The bars around the problem, rebuilt from the tune in the player's own touch.
     case corner(slower: Double)
 }
@@ -108,8 +107,6 @@ public struct Reading: Codable, Equatable, Sendable {
     public var take: Take
     public var events: [Struck]
     public var pulse: Pulse?
-    /// Indices into `events` that `pulse` is about.
-    public var pulseEvents: [Int]
     /// Events in one round, if the phrase goes round and round.
     public var loop: Int?
     public var rounds: Int
