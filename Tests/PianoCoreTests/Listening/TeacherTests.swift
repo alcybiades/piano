@@ -186,7 +186,7 @@ final class TeacherTests: XCTestCase {
     func testQuestionsAboutATune() {
         let minuet = Tune.minuetInG
         func ask(_ question: String, bar: Int? = nil) -> Questions.Answer? { Questions.answer(question, about: nil, tune: minuet, bar: bar) }
-        XCTAssertEqual(ask("How does this bar go?", bar: 4)?.demonstration?.title, "Bar 5")
+        XCTAssertEqual(ask("How does this bar go?", bar: 4)?.demonstration?.title, "Play bar 5")
         XCTAssertEqual(Set(ask("How does this bar go?", bar: 4)!.demonstration!.notes.compactMap(\.tuneNote).map { minuet.melody[$0].bar }), [4, 5])
         XCTAssertEqual(ask("What notes are in measure seven?")?.say, "Bar 7: F♯, G, A, B, G.")
         XCTAssertEqual(ask("Show me the left hand slowly")?.demonstration?.notes.allSatisfy { $0.tuneNote == nil }, true)
