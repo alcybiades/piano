@@ -6,13 +6,16 @@ import PianoCore
 struct PianoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model: AppModel
+    @StateObject private var lesson: LessonModel
+    @AppStorage("lessonNotes") private var showsLessonNotes = false
     init() {
         InstallationCompatibility.importPreferences(into: .standard)
         do {
-            let testing = ["--integration-test", "--playback-test", "--research-test"].contains(where: CommandLine.arguments.contains)
+            let testing = ["--integration-test", "--playback-test", "--research-test", "--lesson-test"].contains(where: CommandLine.arguments.contains)
             let root = testing ? FileManager.default.temporaryDirectory.appendingPathComponent("PianoIntegration-\(UUID())") : nil
             let instance = try AppModel(root: root)
             _model = StateObject(wrappedValue: instance)
+            _lesson = StateObject(wrappedValue: LessonModel(app: instance))
         }
         catch {
             // A failed workspace must be visible, never silently replaced with an ephemeral one.
@@ -22,9 +25,11 @@ struct PianoApp: App {
     }
     var body: some Scene {
         Window("Piano", id: "studio") {
-            ContentView(model: model)
+            RootView(model: model, lesson: lesson)
                 .task {
-                    delegate.onQuit = { model.shutdown() }
+                    delegate.onQuit = { lesson.stop(); model.shutdown() }
+                    if CommandLine.arguments.contains("--lesson-test") { await LessonCheck.run(model, lesson); return }
+                    lesson.start()
                     if CommandLine.arguments.contains("--playback-test") { await IntegrationCheck.playback(model); return }
                     if !model.connected { await model.connect() }
                     if CommandLine.arguments.contains("--research-test") { await IntegrationCheck.research(model); return }
@@ -41,6 +46,7 @@ struct PianoApp: App {
                 CommandMenu("Piano") {
                     Button("Play / Pause") { model.transport.toggle() }.keyboardShortcut(.space, modifiers: .command)
                     Button("Stop") { model.transport.stop() }.keyboardShortcut(".")
+                    Toggle("Show What the Teacher Noticed", isOn: $showsLessonNotes)
                     Button("Open Memory Folder") { model.openWorkspace() }
                 }
             }

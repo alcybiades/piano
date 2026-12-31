@@ -31,6 +31,9 @@ final class Transport: ObservableObject {
     @Published var rightHand = true
     private let engine = AVAudioEngine()
     private let sampler = AVAudioUnitSampler()
+    let playerSampler = AVAudioUnitSampler()
+    /// Keys the learner is holding on a live keyboard.
+    var playerKeys: Set<Int> = [] { didSet { updateActive() } }
     let audioProbe = AudioProbe()
     private var timer: Timer?
     private var lastClock = 0.0
@@ -61,6 +64,7 @@ final class Transport: ObservableObject {
 
     init() {
         engine.attach(sampler); engine.connect(sampler, to: engine.mainMixerNode, format: nil)
+        engine.attach(playerSampler); engine.connect(playerSampler, to: engine.mainMixerNode, format: nil)
         engine.mainMixerNode.outputVolume = Float(volume)
         if CommandLine.arguments.contains("--playback-test") {
             let probe = audioProbe
@@ -68,7 +72,7 @@ final class Transport: ObservableObject {
         }
         do {
             let bank = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
-            try sampler.loadSoundBankInstrument(at: bank, program: 0, bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB), bankLSB: 0)
+            for unit in [sampler, playerSampler] { try unit.loadSoundBankInstrument(at: bank, program: 0, bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB), bankLSB: 0) }
             try engine.start()
         } catch { audioError = "Piano audio could not start: \(error.localizedDescription)" }
         rebuild()
@@ -145,10 +149,10 @@ final class Transport: ObservableObject {
         }
         updateActive()
     }
-    private func updateActive() { active = Set(sounding.values.map { $0.pitch + transpose }).union(previewNotes) }
+    private func updateActive() { active = Set(sounding.values.map { $0.pitch + transpose }).union(previewNotes).union(playerKeys) }
     private func silence() {
         for channel in UInt8(0)...15 { sampler.sendController(123, withValue: 0, onChannel: channel); sampler.sendController(120, withValue: 0, onChannel: channel) }
-        sounding.removeAll(); previewNotes.removeAll(); active = []
+        sounding.removeAll(); previewNotes.removeAll(); updateActive()
     }
     func preview(_ pitch: Int, down: Bool) {
         guard (0...127).contains(pitch), audioError == nil else { return }

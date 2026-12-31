@@ -35,6 +35,11 @@ final class AppModel: ObservableObject {
     private var downloads: [UUID: ResourceDownload] = [:]
     private(set) var webSearchCount = 0
     private(set) var researchToolCalls: [String] = []
+    enum LessonAnswer { case soFar(String), finished(String, Score?), failed(String) }
+    /// Where the answer to a question asked in a lesson goes. The question and answer are kept in the conversation too.
+    var lessonAnswer: ((LessonAnswer) -> Void)?
+    private var isLessonQuestion = false
+    private var lessonExample: Score?
 
     init(root: URL? = nil) throws {
         let base = root ?? InstallationCompatibility.workspaceRoot(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
@@ -81,12 +86,20 @@ final class AppModel: ObservableObject {
             connected = true; status = "Ready to explore"
         } catch { client.disconnect(); self.error = error.localizedDescription; status = "Connection needs attention"; connected = false }
     }
-    func send(_ text: String? = nil) {
+    func askFromLesson(_ question: String, facts: String) {
+        guard connected else { lessonAnswer?(.failed(connecting ? "I’m still connecting. Ask me again in a moment." : "That one needs the tutor’s language model. Connect it in Settings, and ask me again.")); return }
+        guard !busy else { lessonAnswer?(.failed("Give me a moment to finish the last question, then ask me again.")); return }
+        isLessonQuestion = true; lessonExample = nil
+        send(question, lesson: facts)
+        if !busy { isLessonQuestion = false; lessonAnswer?(.failed("I couldn’t take that in. Try a shorter question.")) }
+    }
+    func cancelLessonQuestion() { guard isLessonQuestion else { return }; isLessonQuestion = false; cancel() }
+    func send(_ text: String? = nil, lesson: String? = nil) {
         let prompt = (text ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, !busy else { return }
         guard connected else { settingsShown = true; return }
         guard prompt.count <= 24000 else { error = "Please keep a question under 24,000 characters."; return }
-        draft = ""; busy = true; cancelled = false; turnGeneration = UUID(); status = "Thinking at the piano…"
+        if lesson == nil { draft = "" }; busy = true; cancelled = false; turnGeneration = UUID(); status = "Thinking at the piano…"
         if conversation.messages.isEmpty { conversation.title = String(prompt.prefix(60)) }
         conversation.messages.append(ChatMessage(role: "user", text: prompt)); persist()
         turnTask = Task {
@@ -113,7 +126,7 @@ final class AppModel: ObservableObject {
                     conversation.threadID = id; loadedThread = id; persist()
                 }
                 guard !Task.isCancelled, !cancelled, let id = loadedThread else { finishTurn(); return }
-                let context = try turnContext()
+                let context = try turnContext() + (lesson.map { "\n\n" + TutorTools.lesson(facts: $0) } ?? "")
                 var params: [String: Any] = ["threadId": id, "input": [["type": "text", "text": "\(context)\n\nUSER QUESTION:\n\(prompt)"]], "approvalPolicy": "never", "sandboxPolicy": ["type": "readOnly"]]
                 if !selectedModel.isEmpty { params["model"] = selectedModel }
                 let result = try await client.request("turn/start", params)
@@ -121,7 +134,7 @@ final class AppModel: ObservableObject {
                 if cancelled { await interruptTurn() }
                 armWatchdog()
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
+                if !Task.isCancelled, !isLessonQuestion { self.error = error.localizedDescription }
                 finishTurn()
             }
         }
@@ -150,6 +163,7 @@ final class AppModel: ObservableObject {
             guard busy, let delta = p["delta"] as? String, let id = p["itemId"] as? String else { return }
             if let index = conversation.messages.firstIndex(where: { $0.id == id }) { conversation.messages[index].text += delta }
             else { conversation.messages.append(ChatMessage(id: id, role: "assistant", text: delta)) }
+            if isLessonQuestion { lessonAnswer?(.soFar(conversation.messages.last?.text ?? "")) }
             status = "Your tutor is explaining…"; armWatchdog()
         case "item/completed":
             guard busy, let item = p["item"] as? [String: Any] else { return }
@@ -193,7 +207,18 @@ final class AppModel: ObservableObject {
         finishTurn()
     }
     private func cancelDownloads() { for request in downloads.values { request.cancel() }; downloads.removeAll() }
-    private func finishTurn() { turnGeneration = UUID(); cancelDownloads(); busy = false; turnID = nil; watchdog?.cancel(); status = connected ? "Ready to explore" : "Connect your tutor"; persist() }
+    private func finishTurn() {
+        let asked = isLessonQuestion; isLessonQuestion = false
+        turnGeneration = UUID(); cancelDownloads(); busy = false; turnID = nil; watchdog?.cancel(); status = connected ? "Ready to explore" : "Connect your tutor"; persist()
+        guard asked else { return }
+        if let last = conversation.messages.last(where: { $0.role == "assistant" || $0.role == "user" }), last.role == "assistant", !last.text.isEmpty { lessonAnswer?(.finished(last.text, lessonExample)) }
+        else { lessonAnswer?(.failed("I lost my thread there. Ask me again?")) }
+        lessonExample = nil
+    }
+    /// In a lesson the example waits until the player's hands rest, so the lesson plays it.
+    private func demonstrate(_ score: Score) {
+        if isLessonQuestion { lessonExample = score; transport.load(score) } else { transport.load(score, autoplay: autoplay) }
+    }
     func newConversation() { guard !busy else { return }; persist(); conversation = Conversation(); loadedThread = nil; draft = "" }
     func openConversation(_ item: Conversation) { guard !busy else { return }; persist(); conversation = item; loadedThread = nil }
     func persist() {
@@ -283,10 +308,10 @@ final class AppModel: ObservableObject {
             }
             let score = try Score(title: string("title"), detail: string("explanation"), bpm: number("bpm"), notes: notes, cues: cues).validated()
             guard score.duration <= 120 else { throw PianoError("Please keep the example under two minutes.") }
-            try workspace.save(score); library = try workspace.scores(); transport.load(score, autoplay: autoplay)
+            try workspace.save(score); library = try workspace.scores(); demonstrate(score)
             conversation.messages.append(ChatMessage(role: "example", text: score.title, scoreID: score.id)); persist()
             status = "Demonstrating at the piano…"
-            return try json(["id": score.id.uuidString, "title": score.title, "playback": transport.isPlaying ? "playing" : "loaded; user can press play", "durationSeconds": score.duration, "savedMIDI": "Examples/\(score.id).mid"])
+            return try json(["id": score.id.uuidString, "title": score.title, "playback": isLessonQuestion ? "the lesson plays it after your words" : transport.isPlaying ? "playing" : "loaded; user can press play", "durationSeconds": score.duration, "savedMIDI": "Examples/\(score.id).mid"])
         case "list_library":
             library = try workspace.scores()
             return try json(library.map { ["id": $0.id.uuidString, "title": $0.title, "detail": $0.detail, "notes": $0.notes.count, "endBeat": $0.endBeat, "source": $0.source] as [String: Any] })
@@ -314,9 +339,9 @@ final class AppModel: ObservableObject {
                 excerpt.source = "Saved passage"; excerpt = excerpt.transposed(transpose)
                 try workspace.save(excerpt); library = try workspace.scores()
             }
-            transport.load(excerpt, autoplay: autoplay)
+            demonstrate(excerpt)
             conversation.messages.append(ChatMessage(role: "example", text: excerpt.title, scoreID: excerpt.id)); persist()
-            return "Loaded passage. Playback: \(transport.isPlaying ? "playing" : "manual"). Replay example ID: \(excerpt.id). Original example ID: \(score.id)."
+            return "Loaded passage. Playback: \(isLessonQuestion ? "after your words" : transport.isPlaying ? "playing" : "manual"). Replay example ID: \(excerpt.id). Original example ID: \(score.id)."
         case "remember":
             let title = try string("title"), file = try workspace.remember(title: title, body: string("body"))
             memoryCount = try workspace.memoryFiles().count

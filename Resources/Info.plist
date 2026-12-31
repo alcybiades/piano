@@ -10,7 +10,7 @@
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>Dictate questions to your piano tutor. Recording starts only when you press the microphone button.</string>
+<key>NSMicrophoneUsageDescription</key><string>Dictate questions to your piano tutor. It listens only while you hold the talk button, space bar, left or middle pedal or lowest key, or after you press the microphone button.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Transcribe piano questions on your Mac so you can review them before sending.</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
