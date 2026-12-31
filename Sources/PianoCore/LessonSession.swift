@@ -179,7 +179,10 @@ public final class LessonSession {
     private func endTake(at now: Double) -> Take {
         flushChord(); output?.stopAccompanying()
         isListening = false
-        return recorder.finish(at: now)
+        let take = recorder.finish(at: now)
+        // From here on what it played is timed like the take: from the first note.
+        duet = duet.map { note in var n = note; n.start -= take.startedAt; n.end = min(n.end, now + 0.3) - take.startedAt; return n }.filter { $0.end > $0.start }
+        return take
     }
     private func finish(at now: Double) {
         let finished = endTake(at: now)
@@ -217,7 +220,6 @@ public final class LessonSession {
     private func finishDuet(_ take: Take) {
         let answer = accompanist?.afterwards(take), result = answer?.reading ?? Teacher.read(take)
         reading = result; isFollowingChords = false; accompanist = nil; reply = nil
-        duet = duet.map { note in var n = note; n.start -= take.startedAt; n.end -= take.startedAt; return n }.filter { $0.end > $0.start }
         choices = []
         if result.canPlayOver { choices.append(.init(id: .joinIn, title: "Go round again", isMain: true)) }
         if !duet.isEmpty { choices.append(.init(id: .hearBoth, title: "Hear us both", isMain: false)) }

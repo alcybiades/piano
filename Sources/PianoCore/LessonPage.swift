@@ -90,7 +90,7 @@ public enum LessonPage {
         for pitch in bass + treble { page.stroke(.segment(0, y(pitch), page.size.width, y(pitch)), .line) }
         page.symbol("\u{1D11E}", CGRect(x: 2, y: y(77) - step * 2.9, width: step * 5.3, height: step * 14.2), .soft)
         page.symbol("\u{1D122}", CGRect(x: 2, y: y(57) - step * 0.1, width: step * 5.4, height: step * 6.3), .soft)
-        let left = max(44, step * 7.5), right = page.size.width - 14
+        let left = max(54, step * 8.6), right = page.size.width - 14
         guard !pitches.isEmpty else { return }
 
         let everything = alone ? playing!.notes : mine + corrected + theirs
@@ -99,15 +99,19 @@ public enum LessonPage {
         let span = live ? max(5, min(window, elapsed + 0.6)) : max(1.5, end / Double(rows))
         let from = live ? max(0, elapsed + 0.6 - window) : Double(row) * span
         func x(_ time: Double) -> Double { left + (time - from) / span * (right - left) }
-        func weight(_ loudness: Int) -> Double { step * (0.75 + 1.75 * pow(Double(loudness) / 127, 1.4)) }
+        func weight(_ loudness: Int) -> Double { step * (1 + 1.35 * pow(Double(loudness) / 127, 1.4)) }
         func ink(_ note: PlayedNote, _ color: InkColor, _ opacity: Double = 1, outline: Bool = false) {
             guard note.end > from, note.start < from + span, x(note.start) >= left - 2 else { return }
-            let size = weight(note.loudness), path = InkPath.brush(x: x(note.start), y: y(note.pitch), width: x(note.end) - x(note.start) - 2, height: size)
+            let size = weight(note.loudness), path = outline ? InkPath.head(x: x(note.start), y: y(note.pitch), size: size) : InkPath.note(x: x(note.start), y: y(note.pitch), width: x(note.end) - x(note.start) - 2, size: size)
             // Notes outside the staves get a short line through them, as printed music does.
-            if [60, 61].contains(note.pitch) || note.pitch >= 81 || note.pitch <= 40 { page.stroke(.segment(x(note.start) - 5, y(note.pitch), x(note.start) + size + 5, y(note.pitch)), .line) }
+            if [60, 61].contains(note.pitch) || note.pitch >= 81 || note.pitch <= 40 { page.stroke(.segment(x(note.start) - size - 1, y(note.pitch), x(note.start) + size + 1, y(note.pitch)), .line) }
             if outline { page.stroke(path, color, width: 1.6, opacity: opacity) } else { page.fill(path, color, opacity: opacity) }
         }
 
+        // The beat it heard goes under the notes, so a late one can be seen to be late.
+        let reading = !live && !alone && lesson.take != nil ? lesson.reading : nil, inside = left - 6...right
+        let beat = reading.flatMap { reading in reading.pulse.flatMap { pulse in pulse.confidence > 0.25 && reading.events.count == pulse.steps.count + 1 ? beatTimes(reading, pulse) : nil } } ?? []
+        for time in beat where inside.contains(x(time)) { page.stroke(.segment(x(time), y(79) - step, x(time), y(41) + step), .pencil, opacity: 0.28) }
         if alone { for note in playing!.notes { ink(note, .pencil, note.start <= clock ? 1 : 0.28) } }
         else if playing?.what == .corrected {
             for note in mine { ink(note, .ink, 0.14) }
@@ -119,34 +123,28 @@ public enum LessonPage {
             let everywhere: Set<Finding.Kind> = [.buried, .uneven, .speeding, .slowing]
             if !live, let said = lesson.reply?.said, !everywhere.contains(said.kind) { for note in corrected where note.changed { ink(note, .pencil, outline: true) } }
         }
-        guard !live, !alone, let reading = lesson.reading, lesson.take != nil else { return }
-        beats(&page, lesson, reading, corrected: corrected, base: top + height - foot + 16, x: x, inside: left - 6...right, firstRow: row == 0)
-    }
-
-    /// Dots for the beat it heard, and chord names under what was played.
-    private static func beats(_ page: inout InkPage, _ lesson: LessonSession, _ reading: Reading, corrected: [PlayedNote], base: Double, x: (Double) -> Double, inside: ClosedRange<Double>, firstRow: Bool) {
-        if let pulse = reading.pulse, pulse.confidence > 0.25, reading.events.count == pulse.steps.count + 1 {
-            for time in beatTimes(reading, pulse, corrected) where inside.contains(x(time)) { page.fill(.ellipse(x: x(time) + 3, y: base, rx: 3, ry: 3), .pencil) }
-        }
+        guard let reading else { return }
+        let base = top + height - foot + 16
+        for time in beat where inside.contains(x(time)) { page.fill(.ellipse(x: x(time), y: base, rx: 3, ry: 3), .pencil) }
         var edge = -Double.infinity
         for event in reading.events {
             guard let chord = event.chord else { continue }
-            let label = shortChord(event, chord), at = x(event.time), width = Double(label.count) * 9
-            if at > edge, inside.contains(at), at + width < inside.upperBound + 14 { page.text(label, x: at, y: base + 24, size: 14, .soft); edge = at + width + 8 }
+            let label = shortChord(chord), at = x(event.time) - 4, width = Double(label.count) * 9
+            if at > edge, inside.contains(at), at + width < page.size.width { page.text(label, x: at, y: base + 24, size: 14, .soft); edge = at + width + 8 }
         }
-        if firstRow, let pulse = reading.pulse, pulse.confidence > 0.25, !reading.events.contains(where: { $0.chord != nil }) {
-            page.text("The dots are the beat I heard, about \(pulse.bpm) a minute", x: inside.lowerBound + 6, y: base + 24, size: 14, .soft)
+        if row == 0, !beat.isEmpty, let pulse = reading.pulse, !reading.events.contains(where: { $0.chord != nil }) {
+            page.text("The lines are the beat I heard, about \(pulse.bpm) a minute", x: left - 4, y: base + 24, size: 14, .soft)
         }
     }
     /// The beat as they meant it: steps of the pulse, placed where they fit the whole take best.
-    static func beatTimes(_ reading: Reading, _ pulse: Pulse, _ corrected: [PlayedNote]) -> [Double] {
+    static func beatTimes(_ reading: Reading, _ pulse: Pulse) -> [Double] {
         let times = reading.events.map(\.time)
         var ideal = [0.0]; for step in pulse.steps { ideal.append(ideal[ideal.count - 1] + step * pulse.secondsPerBeat) }
         let offsets = zip(times, ideal).map { $0 - $1 }.sorted()
         return ideal.map { $0 + offsets[offsets.count / 2] }
     }
     /// Such as "Am7" or "G/B", for under the staff.
-    static func shortChord(_ event: Struck, _ name: String) -> String {
+    static func shortChord(_ name: String) -> String {
         var text = name
         for (long, short) in [(" major seven", "maj7"), (" minor seven", "m7"), (" minor", "m"), (" seven", "7"), (" diminished", "dim"), (" suspended", "sus4"), (" add nine", "add9"), (" augmented", "aug"), (" over ", "/")] {
             text = text.replacingOccurrences(of: long, with: short)
