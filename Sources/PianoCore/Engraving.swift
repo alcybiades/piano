@@ -36,7 +36,9 @@ public struct Engraving: Sendable {
         public init(note: @escaping @Sendable (Int) -> InkColor = { _ in .ink }) { self.note = note }
     }
 
-    public func rowHeight() -> Double { gap * 11.6 }
+    public static func rowHeight(gap: Double) -> Double { gap * 11.6 }
+    public func rowHeight() -> Double { Self.rowHeight(gap: gap) }
+    public func rows(width: Double) -> Int { (bars + Self.barsPerRow(width: width) - 1) / Self.barsPerRow(width: width) }
 
     /// The tune on as many rows as it needs, and the row that holds each note.
     public func page(width: Double, bars range: ClosedRange<Int>? = nil, look: Look) -> (page: InkPage, row: [Int: Int]) {
@@ -140,7 +142,7 @@ public struct Engraving: Sendable {
 
         // What was played instead, as a small cross at the height it sounded.
         for miss in look.wrong { if let p = placed.first(where: { $0.index == miss.slot }) {
-            let wx = p.x + s * 1.35, wy = height(miss.pitch), d = s * 0.38
+            let wx = p.x + s * ([1.5, 3].contains(p.note.length) ? 2.05 : 1.35), wy = height(miss.pitch), d = s * 0.38
             page.stroke(.segment(wx - d, wy - d, wx + d, wy + d), .ink, width: 1.8); page.stroke(.segment(wx + d, wy - d, wx - d, wy + d), .ink, width: 1.8)
         } }
         for mark in look.pencil {

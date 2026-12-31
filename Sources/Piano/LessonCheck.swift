@@ -32,7 +32,8 @@ enum LessonCheck {
         for dark in [false, true] {
             NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             let suffix = dark ? "-dark" : ""
-            lesson.startOver(); await pause(0.6); picture("1-start\(suffix)")
+            lesson.startOver(); await pause(0.9); picture("1-start\(suffix)")
+            if NSApp.windows.contains(where: { $0.isVisible && $0.firstResponder is NSTextView }) { failed.append("the question box took the keyboard") }
             lesson.watch(MadeUpStudent.all[0]); await wait("the late chord") { session.isListening }; await pause(1.7); picture("2-listening\(suffix)")
             await wait("the remark") { !session.isListening }; await pause(0.35); picture("3-remark\(suffix)"); log.append("late: \(session.say)")
             await wait("the corrected take") { session.performance != nil }; await pause(1.6); picture("4-corrected\(suffix)")

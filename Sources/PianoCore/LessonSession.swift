@@ -242,8 +242,9 @@ public final class LessonSession {
         return list + (tune == nil ? [] : tuneChoices())
     }
     private func tuneChoices() -> [LessonChoice] {
-        [.init(id: .howItGoes, title: "How it goes", isMain: false),
-         .init(id: .nextKey, title: showsNextKey ? "Hide the next key" : "Show the next key", isMain: false)]
+        let plays = LessonChoice(id: .howItGoes, title: "How it goes", isMain: false)
+        // Once there is a remark, the remark matters more. The piano menu still has this one.
+        return take != nil ? [plays] : [plays, .init(id: .nextKey, title: showsNextKey ? "Hide the next key" : "Show the next key", isMain: false)]
     }
 
     public func choose(_ action: LessonChoice.Action, at now: Double) {

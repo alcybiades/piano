@@ -7,12 +7,13 @@ import CoreGraphics
 public enum LessonPage {
     /// The most time shown across one staff.
     static let window = 11.0
+    /// Printed music shrinks this far to stay on one page, and grows a little on a big screen.
+    static let smallestGap = 7.8, largestGap = 12.0
 
     /// How tall the page wants to be. Zero means it is happy with whatever it gets.
     public static func height(for lesson: LessonSession, width: Double) -> Double {
         if let tune = lesson.tune {
-            let rows = (tune.engraving.bars + Engraving.barsPerRow(width: width) - 1) / Engraving.barsPerRow(width: width)
-            return Double(rows) * tune.engraving.rowHeight()
+            return Double(tune.engraving.rows(width: width)) * Engraving.rowHeight(gap: smallestGap)
         }
         let rows = staves(for: lesson)
         return rows > 1 ? Double(rows) * 190 : 0
@@ -24,7 +25,7 @@ public enum LessonPage {
 
     /// The page, and the vertical range worth keeping on screen.
     public static func draw(_ lesson: LessonSession, size: CGSize, now: Double) -> (page: InkPage, focus: ClosedRange<Double>?) {
-        if let tune = lesson.tune { return printed(tune, lesson, width: size.width, now: now) }
+        if let tune = lesson.tune { return printed(tune, lesson, size: size, now: now) }
         var page = InkPage(size: size)
         let rows = staves(for: lesson), height = size.height / Double(rows)
         for row in 0..<rows { staff(&page, lesson, row: row, of: rows, top: Double(row) * height, height: height, now: now) }
@@ -33,7 +34,7 @@ public enum LessonPage {
 
     // MARK: A printed tune
 
-    private static func printed(_ tune: Tune, _ lesson: LessonSession, width: Double, now: Double) -> (InkPage, ClosedRange<Double>?) {
+    private static func printed(_ tune: Tune, _ lesson: LessonSession, size: CGSize, now: Double) -> (InkPage, ClosedRange<Double>?) {
         let sounding = Set((lesson.performance?.notes ?? []).filter { note in
             guard let start = lesson.performance?.start else { return false }
             return note.tuneNote != nil && now - start >= note.start && now - start < note.end + 0.06
@@ -61,7 +62,9 @@ public enum LessonPage {
             default: break
             }
         }
-        let engraving = tune.engraving, drawn = engraving.page(width: width, look: look)
+        var engraving = tune.engraving
+        engraving.gap = min(largestGap, max(smallestGap, size.height / Double(engraving.rows(width: size.width)) / Engraving.rowHeight(gap: 1)))
+        let drawn = engraving.page(width: size.width, look: look)
         let focus = sounding.min() ?? (lesson.isListening ? lesson.tuneNote ?? 0 : target)
         let row = focus.flatMap { drawn.row[$0] }
         return (drawn.page, row.map { Double($0) * engraving.rowHeight()...Double($0 + 1) * engraving.rowHeight() })
@@ -84,12 +87,12 @@ public enum LessonPage {
         let corrected = alone ? [] : lesson.reply?.corrected ?? []
 
         let pitches = (alone ? playing!.notes : mine + corrected + theirs).map(\.pitch)
-        let low = StaffPosition.exact(min(41, pitches.min() ?? 60)), high = StaffPosition.exact(max(79, pitches.max() ?? 60))
+        let low = StaffPosition.exact(min(41, pitches.min() ?? 60)), high = max(StaffPosition.exact(77) + 2.7, StaffPosition.exact(pitches.max() ?? 60) + 0.5) // Room for the clef.
         let foot = 46.0, head = 10.0, step = min(13, (height - foot - head) / (high - low))
         let above = (height - foot - head - step * (high - low)) / 2
         func y(_ pitch: Int) -> Double { top + head + above + (high - StaffPosition.exact(pitch)) * step }
         for pitch in bass + treble { page.stroke(.segment(0, y(pitch), page.size.width, y(pitch)), .line) }
-        page.symbol("\u{1D11E}", CGRect(x: 2, y: y(77) - step * 2.9, width: step * 5.3, height: step * 14.2), .soft)
+        page.symbol("\u{1D11E}", CGRect(x: 2, y: y(77) - step * 2.6, width: step * 5.3, height: step * 13.6), .soft)
         page.symbol("\u{1D122}", CGRect(x: 2, y: y(57) - step * 0.1, width: step * 5.4, height: step * 6.3), .soft)
         let left = max(54, step * 8.6), right = page.size.width - 14
         guard !pitches.isEmpty else { return }
@@ -101,11 +104,14 @@ public enum LessonPage {
         let from = live ? max(0, elapsed + 0.6 - window) : Double(row) * span
         func x(_ time: Double) -> Double { left + (time - from) / span * (right - left) }
         func weight(_ loudness: Int) -> Double { step * (1 + 1.35 * pow(Double(loudness) / 127, 1.4)) }
+        // Notes outside the staves get a short line through them, as printed music does. These go under all the ink.
+        for note in everything where [60, 61].contains(note.pitch) || note.pitch >= 81 || note.pitch <= 40 {
+            let at = x(note.start), reach = weight(note.loudness) + 1
+            if at >= left - 2, note.start < from + span { page.stroke(.segment(at - reach, y(note.pitch), at + reach, y(note.pitch)), .line) }
+        }
         func ink(_ note: PlayedNote, _ color: InkColor, _ opacity: Double = 1, outline: Bool = false) {
             guard note.end > from, note.start < from + span, x(note.start) >= left - 2 else { return }
             let size = weight(note.loudness), path = outline ? InkPath.head(x: x(note.start), y: y(note.pitch), size: size) : InkPath.note(x: x(note.start), y: y(note.pitch), width: x(note.end) - x(note.start) - 2, size: size)
-            // Notes outside the staves get a short line through them, as printed music does.
-            if [60, 61].contains(note.pitch) || note.pitch >= 81 || note.pitch <= 40 { page.stroke(.segment(x(note.start) - size - 1, y(note.pitch), x(note.start) + size + 1, y(note.pitch)), .line) }
             if outline { page.stroke(path, color, width: 1.6, opacity: opacity) } else { page.fill(path, color, opacity: opacity) }
         }
 
@@ -130,7 +136,7 @@ public enum LessonPage {
         var edge = -Double.infinity
         for event in reading.events {
             guard let chord = event.chord else { continue }
-            let label = shortChord(chord), at = x(event.time) - 4, width = Double(label.count) * 9
+            let label = shortChord(chord), at = x(event.time) - Double(label.count) * 4.3, width = Double(label.count) * 9
             if at > edge, inside.contains(at), at + width < page.size.width { page.text(label, x: at, y: base + 24, size: 14, .soft); edge = at + width + 8 }
         }
         if row == 0, !beat.isEmpty, let pulse = reading.pulse, !reading.events.contains(where: { $0.chord != nil }) {

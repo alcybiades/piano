@@ -10,6 +10,8 @@ struct LessonView: View {
     @State private var question = ""
     @State private var keyMonitor: Any?
     @FocusState private var typing: Bool
+    /// Off for a moment at first, or the window gives this field the keyboard and the computer keys type instead of play.
+    @State private var canType = false
     @AppStorage("lessonNotes") private var showsNotes = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var session: LessonSession { lesson.session }
@@ -39,7 +41,8 @@ struct LessonView: View {
         .background(Paper.page).foregroundStyle(Paper.ink)
         .frame(minWidth: 1050, minHeight: 760)
         .onAppear { lesson.isShowing = true; listenToComputerKeys() }
-        .onDisappear { lesson.isShowing = false; if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }; keyMonitor = nil }
+        .task { try? await Task.sleep(nanoseconds: 500_000_000); canType = true }
+        .onDisappear { lesson.isShowing = false; canType = false; if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }; keyMonitor = nil }
     }
 
     // MARK: Parts
@@ -55,6 +58,7 @@ struct LessonView: View {
                 ForEach(keyboard.devices) { Text($0.name) }
                 Divider()
                 Toggle("Play my keyboard through this Mac", isOn: $keyboard.playsThroughMac)
+                if session.tune != nil { Toggle("Show the next key", isOn: Binding(get: { session.showsNextKey }, set: { if $0 != session.showsNextKey { lesson.choose(.nextKey) } })) }
             } label: { Text(keyboard.keyboard?.name ?? "No piano connected").foregroundStyle(Paper.soft) }
                 .menuStyle(.borderlessButton).fixedSize().padding(.horizontal, 10)
             Button(lesson.voiceOn ? "Voice on" : "Voice off") { lesson.voiceOn.toggle() }
@@ -85,7 +89,7 @@ struct LessonView: View {
             .frame(height: 40).padding(.top, 14)
             .opacity(session.isListening && !(session.isAnswering && !session.choices.isEmpty) ? 0 : 1).disabled(session.isListening)
         }
-        .frame(minHeight: session.tune == nil ? 150 : 116, alignment: .topLeading)
+        .frame(minHeight: session.tune == nil ? 176 : 120, alignment: .topLeading)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: wordsShow)
     }
 
@@ -95,7 +99,7 @@ struct LessonView: View {
             TimelineView(.animation(minimumInterval: 1 / 60, paused: !lesson.isMoving)) { _ in
                 let height = max(proxy.size.height, wanted), drawn = LessonPage.draw(session, size: CGSize(width: width, height: height), now: LessonModel.now)
                 ScrollViewReader { scroll in
-                    ScrollView(.vertical, showsIndicators: height > proxy.size.height + 1) {
+                    ScrollView(.vertical, showsIndicators: false) {
                         Canvas { context, _ in context.draw(drawn.page) }.frame(width: width, height: height)
                             .overlay(alignment: .top) {
                                 // A place to scroll to for each row of printed music.
@@ -117,7 +121,7 @@ struct LessonView: View {
         HStack(spacing: 8) {
             HStack {
                 TextField("", text: $question, prompt: Text(session.isHearingQuestion ? "Listening" : "Ask about what you just played").foregroundStyle(Paper.soft))
-                    .textFieldStyle(.plain).font(.system(size: 15)).focused($typing).onSubmit(ask).opacity(session.isHearingQuestion && !lesson.heardSoFar.isEmpty ? 0 : 1)
+                    .textFieldStyle(.plain).font(.system(size: 15)).focused($typing).focusEffectDisabled().disabled(!canType).onSubmit(ask).opacity(session.isHearingQuestion && !lesson.heardSoFar.isEmpty ? 0 : 1)
                     .overlay(alignment: .leading) { if session.isHearingQuestion { Text(lesson.heardSoFar).font(.system(size: 15)).lineLimit(1).truncationMode(.head) } }
             }
             .padding(.horizontal, 17).frame(height: 40).frame(maxWidth: 520)
