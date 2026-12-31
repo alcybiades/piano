@@ -163,7 +163,7 @@ struct LessonView: View {
 /// Before anything is played.
 private struct LessonStart: View {
     let lesson: LessonModel
-    private let tunes = [Tune.odeToJoy, Tune.minuetInG]
+    private let tunes = Tune.builtIn
     var body: some View {
         VStack(alignment: .leading, spacing: 34) {
             VStack(alignment: .leading, spacing: 12) {

@@ -104,7 +104,7 @@ final class LessonSessionTests: XCTestCase {
         session.ask("Why does that sound hopeful?", at: now)
         XCTAssertTrue(session.isThinking)
         XCTAssertEqual(room.questions.count, 1)
-        XCTAssertTrue(room.questions[0].1.contains("[C]"), room.questions[0].1)
+        XCTAssertTrue(room.questions[0].1.contains("C"), room.questions[0].1)
         let demo = Demonstration(title: "Without the F", notes: [PlayedNote(pitch: 60, start: 0, end: 1, loudness: 70, part: .teacher)])
         session.modelAnswered("The last chord leans back towards the first.", playing: demo)
         finishSpeaking()

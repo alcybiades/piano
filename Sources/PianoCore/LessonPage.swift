@@ -73,7 +73,7 @@ public enum LessonPage {
     private static func staff(_ page: inout InkPage, _ lesson: LessonSession, row: Int, of rows: Int, top: Double, height: Double, now: Double) {
         let live = lesson.isListening
         let heard = live ? lesson.soFar(at: now) : lesson.take
-        let mine = heard?.notes.map(PlayedNote.init) ?? []
+        let mine = heard?.notes.map { PlayedNote($0) } ?? []
         let theirs: [PlayedNote] = live ? lesson.duet.filter { $0.start <= now }.map { note in
             var n = note; let start = heard?.startedAt ?? now; n.start -= start; n.end = min(n.end, now) - start; return n
         } : lesson.duet
@@ -125,7 +125,7 @@ public enum LessonPage {
 
     /// Dots for the beat it heard, and chord names under what was played.
     private static func beats(_ page: inout InkPage, _ lesson: LessonSession, _ reading: Reading, corrected: [PlayedNote], base: Double, x: (Double) -> Double, inside: ClosedRange<Double>, firstRow: Bool) {
-        if let pulse = reading.pulse, pulse.confidence > 0.25, reading.pulseEvents.count == pulse.steps.count + 1 {
+        if let pulse = reading.pulse, pulse.confidence > 0.25, reading.events.count == pulse.steps.count + 1 {
             for time in beatTimes(reading, pulse, corrected) where inside.contains(x(time)) { page.fill(.ellipse(x: x(time) + 3, y: base, rx: 3, ry: 3), .pencil) }
         }
         var edge = -Double.infinity
@@ -140,7 +140,7 @@ public enum LessonPage {
     }
     /// The beat as they meant it: steps of the pulse, placed where they fit the whole take best.
     static func beatTimes(_ reading: Reading, _ pulse: Pulse, _ corrected: [PlayedNote]) -> [Double] {
-        let times = reading.pulseEvents.map { reading.events[$0].time }
+        let times = reading.events.map(\.time)
         var ideal = [0.0]; for step in pulse.steps { ideal.append(ideal[ideal.count - 1] + step * pulse.secondsPerBeat) }
         let offsets = zip(times, ideal).map { $0 - $1 }.sorted()
         return ideal.map { $0 + offsets[offsets.count / 2] }

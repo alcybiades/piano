@@ -71,7 +71,6 @@ public final class LessonSession {
     private var recorder: TakeRecorder
     private var teacher = Teacher()
     private var accompanist: Accompanist?
-    private var joinedBPM = 0, joinedLoop = 1
     private var lowNotes = 0
     private var chord: (pitches: [Int], time: Double)?
     private var firstTake: Take?, takesOfPhrase = 0
@@ -89,8 +88,6 @@ public final class LessonSession {
     public init(source: NoteSource = .midi) { self.source = source; recorder = TakeRecorder(source: source) }
 
     public var hasStarted: Bool { tune != nil || isListening || take != nil || isAnswering || isThinking || isHearingQuestion }
-    /// Printed tunes only sit above this; lower notes are the player's own left hand.
-    private var split: Int { min(55, (tune?.melody.map(\.pitch).min() ?? 60)) }
     public var nextTuneNote: Int? {
         guard let tune, showsNextKey, performance == nil else { return nil }
         if !isListening { return take == nil ? 0 : nil }
@@ -131,8 +128,8 @@ public final class LessonSession {
         // The player always wins: the teacher stops mid-word.
         if !isListening { interrupt(); begin(at: time) } else if performance != nil { stopPerformance() }
         recorder.hear(event)
-        if tune != nil {
-            if pitch < split {
+        if let tune {
+            if !tune.isMelody(pitch) {
                 lowNotes += 1
                 if lowNotes > 1 { output?.stopAccompanying() } // They have taken the left hand, so it steps back.
             } else { follow([pitch], at: time) }
@@ -145,7 +142,7 @@ public final class LessonSession {
     private func begin(at time: Double) {
         isListening = true; isAnswering = isHearingQuestion; tuneNote = nil; heardTuneNotes = []; lowNotes = 0; chord = nil; duet = []; duetStart = time
         take = nil; reply = nil; choices = []; facts = ""; spokenAnswer = nil; unremarked = nil
-        if let tune { accompanist = Accompanist(tune: tune, secondsPerBeat: reading?.pulse?.secondsPerBeat ?? tune.secondsPerBeat) }
+        if let tune { accompanist = Accompanist(tune: tune, secondsPerBeat: teacher.secondsPerBeat) }
     }
     private func flushChord() {
         guard let open = chord else { return }
@@ -182,21 +179,11 @@ public final class LessonSession {
     private func endTake(at now: Double) -> Take {
         flushChord(); output?.stopAccompanying()
         isListening = false
-        var finished = recorder.finish(at: now)
-        if tune != nil {
-            finished = Self.melody(of: finished, above: split)
-        }
-        return finished
-    }
-    private static func melody(of take: Take, above split: Int) -> Take {
-        let kept = take.notes.filter { $0.pitch >= split }
-        guard let first = kept.first?.start else { return Take(notes: [], pedals: [], source: take.source, startedAt: take.startedAt) }
-        let notes = kept.map { note in var n = note; n.start -= first; n.end -= first; return n }
-        return Take(notes: notes, pedals: take.pedals.map { .init(pedal: $0.pedal, start: $0.start - first, end: $0.end - first) }, source: take.source, startedAt: take.startedAt + first)
+        return recorder.finish(at: now)
     }
     private func finish(at now: Double) {
         let finished = endTake(at: now)
-        if tune != nil, finished.notes.isEmpty { let current = tune!; reset(); tune = nil; return open(current) }
+        if let tune, !finished.notes.contains(where: { tune.isMelody($0.pitch) }) { return open(tune) }
         take = finished
         if isHearingQuestion || isThinking { unremarked = finished; onChange?(); return }
         if isFollowingChords { finishDuet(finished) } else { remark(on: finished) }
@@ -222,28 +209,21 @@ public final class LessonSession {
     }
     private func show(_ answer: Reply) {
         reply = answer; reading = answer.reading ?? reading; isAnswering = false
-        facts = reading?.accuracy.flatMap { $0.of > 4 ? Self.facts($0) : nil } ?? ""
+        facts = reading?.accuracy.flatMap { $0.of > 4 ? $0.summary : nil } ?? ""
         choices = choices(for: answer)
         speak(answer.say, then: answer.demonstration)
         onChange?()
     }
     private func finishDuet(_ take: Take) {
-        let result = Teacher.read(take); reading = result; isFollowingChords = false; reply = nil
+        let answer = accompanist?.afterwards(take), result = answer?.reading ?? Teacher.read(take)
+        reading = result; isFollowingChords = false; accompanist = nil; reply = nil
         duet = duet.map { note in var n = note; n.start -= take.startedAt; n.end -= take.startedAt; return n }.filter { $0.end > $0.start }
-        let rounds = result.events.count / max(1, joinedLoop), now = accompanist.map { Int((60 / $0.secondsPerBeat).rounded()) } ?? joinedBPM
-        accompanist = nil
-        let line: String
-        if rounds < 1 { line = "I lost you there. Start from the first chord and I’ll find you." }
-        else {
-            let times = rounds == 1 ? "Once round." : rounds == 2 ? "Twice round." : "\(Self.count(rounds).capitalizedFirst) times round."
-            line = times + (abs(now - joinedBPM) > 4 ? " You drifted from \(joinedBPM) to \(now), and I came with you." : " You held \(now) all the way, so I could play freely.")
-        }
         choices = []
-        if canJoin(result) { choices.append(.init(id: .joinIn, title: "Go round again", isMain: true)) }
+        if result.canPlayOver { choices.append(.init(id: .joinIn, title: "Go round again", isMain: true)) }
         if !duet.isEmpty { choices.append(.init(id: .hearBoth, title: "Hear us both", isMain: false)) }
         choices.append(.init(id: .asPlayed, title: "You, as played", isMain: false))
         output?.keep(take, tune: nil, reply: nil)
-        speak(line, then: nil); onChange?()
+        speak(answer?.say ?? Self.opening, then: nil); onChange?()
     }
 
     private func choices(for answer: Reply) -> [LessonChoice] {
@@ -252,7 +232,7 @@ public final class LessonSession {
         if answer.asksIfMeant { add(.meantIt, "I meant it", main: true); add(.gotAway, "It got away from me") }
         if let demo = answer.demonstration { add(.hearIt, demo.title, main: true) }
         if answer.isFixed, answer.next != nil { add(.nextThing, "What’s next to fix?", main: true) }
-        if tune == nil, answer.demonstration == nil, !answer.asksIfMeant, let reading, canJoin(reading) {
+        if tune == nil, answer.demonstration == nil, !answer.asksIfMeant, let reading, reading.canPlayOver {
             add(.joinIn, "Keep it going, I’ll join in", main: !list.contains(where: \.isMain))
         }
         if (reading?.events.count ?? 0) > 2 { add(.asPlayed, "You, as played") }
@@ -263,21 +243,16 @@ public final class LessonSession {
         [.init(id: .howItGoes, title: "How it goes", isMain: false),
          .init(id: .nextKey, title: showsNextKey ? "Hide the next key" : "Show the next key", isMain: false)]
     }
-    private func canJoin(_ reading: Reading) -> Bool {
-        let count = reading.loop ?? reading.events.count
-        guard (2...8).contains(count), reading.events.count >= count, let pulse = reading.pulse, pulse.confidence > 0.3 else { return false }
-        return reading.events.prefix(count).allSatisfy { $0.chord != nil || $0.notes.count > 2 }
-    }
 
     public func choose(_ action: LessonChoice.Action, at now: Double) {
         switch action {
         case .hearIt: if let demo = reply?.demonstration { play(demo, as: .init(demo, reply), at: now) }
         case .hearAnswer: if let demonstration { play(demonstration, as: .init(demonstration, reply), at: now) }
-        case .asPlayed: if let take { play(Demonstration(title: "You", notes: take.notes.map(PlayedNote.init)), as: .asPlayed, at: now) }
-        case .firstTry: if let firstTake { play(Demonstration(title: "Your first try", notes: firstTake.notes.map(PlayedNote.init)), as: .other, at: now) }
-        case .hearBoth: if let take { play(Demonstration(title: "Both of us", notes: take.notes.map(PlayedNote.init) + duet), as: .asPlayed, at: now) }
+        case .asPlayed: if let take { play(Demonstration(title: "You", notes: take.notes.map { PlayedNote($0) }), as: .asPlayed, at: now) }
+        case .firstTry: if let firstTake { play(Demonstration(title: "Your first try", notes: firstTake.notes.map { PlayedNote($0) }), as: .other, at: now) }
+        case .hearBoth: if let take { play(Demonstration(title: "Both of us", notes: take.notes.map { PlayedNote($0) } + duet), as: .asPlayed, at: now) }
         case .howItGoes: if let tune { play(tune.demonstration(), as: .tune, at: now) }
-        case .meantIt, .gotAway: interrupt(); show(teacher.answer(meantIt: action == .meantIt))
+        case .meantIt, .gotAway: interrupt(); if let answer = teacher.answer(meantIt: action == .meantIt) { show(answer) }
         case .nextThing: if let next = reply?.next, let reading { interrupt(); takesOfPhrase = 1; firstTake = take; show(teacher.workOn(next, in: reading)) }
         case .nextKey:
             showsNextKey.toggle()
@@ -289,7 +264,6 @@ public final class LessonSession {
     private func joinIn(over reading: Reading) {
         guard let player = Accompanist(over: reading) else { return }
         interrupt(); accompanist = player; isFollowingChords = true
-        joinedBPM = Int((60 / player.secondsPerBeat).rounded()); joinedLoop = max(1, reading.loop ?? reading.events.count)
         take = nil; reply = nil; duet = []; choices = []; facts = ""
         speak("Go round again. I’ll play over the top, wherever you take it.", then: nil)
     }
@@ -356,7 +330,7 @@ public final class LessonSession {
             return deliver(answer.say, answer.demonstration)
         }
         isThinking = true; say = "Let me think."
-        output?.askModel(words, about: Self.describe(context)); onChange?()
+        output?.askModel(words, about: Questions.facts(about: context.reading, tune: context.tune, bar: context.bar)); onChange?()
     }
     /// The answer appears at once. If they are playing, the sound waits until their hands rest.
     private func deliver(_ text: String, _ demo: Demonstration?) {
@@ -378,41 +352,10 @@ public final class LessonSession {
         guard isListening else { return Context(reading: reading, tune: tune, bar: reply?.said?.bar) }
         let heard = recorder.soFar(at: now)
         if let tune {
-            let melody = Self.melody(of: heard, above: split)
-            return Context(reading: melody.notes.count > 4 ? Teacher.read(melody, tune: tune) : nil, tune: tune, bar: tuneNote.map { tune.melody[$0].bar })
+            let count = heard.notes.filter { tune.isMelody($0.pitch) }.count
+            return Context(reading: count > 4 ? Teacher.read(heard, tune: tune) : nil, tune: tune, bar: tuneNote.map { tune.melody[$0].bar })
         }
         return Context(reading: heard.notes.isEmpty ? nil : Teacher.read(heard), tune: nil, bar: nil)
-    }
-
-    // MARK: Words
-
-    static func count(_ n: Int) -> String { ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indices.contains(n) ? ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] : String(n) }
-    static func facts(_ a: Accuracy) -> String {
-        var parts = [a.right == a.of ? "All \(a.of) notes right" : "\(a.right) of \(a.of) notes right", "steady to within \(a.steadiness) ms"]
-        if a.stops > 0 { parts.append("\(count(a.stops)) \(a.stops == 1 ? "stop" : "stops")") }
-        if a.wentBack > 0 { parts.append("went back \(a.wentBack == 1 ? "once" : a.wentBack == 2 ? "twice" : count(a.wentBack) + " times")") }
-        return parts.joined(separator: ", ")
-    }
-    /// The facts behind a question, for the language model. It is told what happened, not asked to judge.
-    static func describe(_ context: Context) -> String {
-        var lines: [String] = []
-        func f(_ value: Double) -> String { String(format: "%.2f", value) }
-        if let tune = context.tune {
-            lines.append("They are learning \(tune.name) by \(tune.composer), \(Int(tune.beatsPerBar)) beats in a bar\(context.bar.map { ", and were in bar \($0 + 1)" } ?? "").")
-            let near = tune.melody.filter { note in context.bar.map { abs(note.bar - $0) < 3 } ?? true }
-            lines.append("Printed melody as name@bar.beat: " + near.map { "\(Note.name($0.pitch))@\($0.bar + 1).\(f($0.beat - Double($0.bar) * tune.beatsPerBar + 1))" }.joined(separator: " "))
-        }
-        guard let reading = context.reading, !reading.events.isEmpty else { lines.append("They have not played anything yet."); return lines.joined(separator: "\n") }
-        if let pulse = reading.pulse, pulse.confidence > 0.25 { lines.append("Beat heard: about \(pulse.bpm) a minute.") }
-        if let a = reading.accuracy { lines.append("Accuracy: \(facts(a)).") }
-        lines.append("What they played, as seconds: notes (loudness of 127) [chord]:")
-        lines += reading.events.suffix(40).map { event in
-            "\(f(event.time)): " + event.notes.map { "\(Note.name($0.pitch))\(reading.canJudgeTouch ? "(\($0.loudness))" : "")" }.joined(separator: " ") + (event.chord.map { " [\($0)]" } ?? "")
-        }
-        let found = reading.findings.prefix(6).map { "\($0.place): \($0.evidence)" }
-        if !found.isEmpty { lines.append("Measured: " + found.joined(separator: "; ") + ".") }
-        if !reading.canJudgeTouch { lines.append("This keyboard doesn't report loudness, so say nothing about touch.") }
-        return lines.joined(separator: "\n")
     }
 }
 
@@ -423,4 +366,3 @@ extension LessonSession.Performance.What {
         else if demo.notes.contains(where: { $0.tuneNote != nil }) { self = .tune } else { self = .other }
     }
 }
-extension String { var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() } }
