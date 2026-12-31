@@ -164,6 +164,10 @@ struct LessonView: View {
 private struct LessonStart: View {
     let lesson: LessonModel
     private let tunes = Tune.builtIn
+    private func opening(of tune: Tune, width: Double) -> InkPage {
+        var engraving = tune.engraving; engraving.gap = 8.5
+        return engraving.page(width: width, bars: 0...3, look: .init()).page
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 34) {
             VStack(alignment: .leading, spacing: 12) {
@@ -174,9 +178,7 @@ private struct LessonStart: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 (Text(tune.name).fontWeight(.semibold) + Text("  \(tune.composer)").foregroundStyle(Paper.soft)).font(.system(size: 16))
                                 GeometryReader { proxy in
-                                    var engraving = tune.engraving
-                                    let _ = engraving.gap = 8.5
-                                    let page = engraving.page(width: proxy.size.width, bars: 0...3, look: .init()).page
+                                    let page = opening(of: tune, width: proxy.size.width)
                                     Canvas { context, _ in context.draw(page) }
                                 }.frame(height: 92)
                             }
